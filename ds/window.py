@@ -1,66 +1,32 @@
-import sys
-import curses
+from enum import StrEnum, auto
 from sys import stdout
 from dataclasses import dataclass
 
 from blessed import Terminal
 from pygments import highlight
-from pygments.formatter import Formatter
 from pygments.formatters import Terminal256Formatter
 from pygments.lexers import get_lexer_for_filename
-from pygments.token import Token
 
 from ds.buffer import Buffer
-from settings import WELCOME_MESSAGE, MAXIMUM_BUFFERS
+from settings import (
+    LEFT_STATUSLINE_SEPERATOR,
+    LINE_NUMBER_WIDTH,
+    RELATIVE_LINE_NUMBER,
+    RIGHT_STATUSLINE_SEPERATOR,
+    SIGN_COLUMN_WIDTH,
+)
 
 
 class WindowNoAttachedBufferException(Exception):
     pass
 
+    from dataclasses import dataclass
 
-class CursesFormatter(Formatter):
-    def __init__(self, win):
-        super().__init__()
-        self.win = win
 
-        # Map pygments token types to curses color pairs
-        self.style_map = {
-            Token.Keyword: curses.color_pair(1),
-            Token.Name: curses.color_pair(2),
-            Token.Literal.String: curses.color_pair(3),
-            Token.Comment: curses.color_pair(4),
-            Token.Operator: curses.color_pair(5),
-            Token.Literal.Number: curses.color_pair(6),
-            Token.Text: curses.color_pair(0),
-        }
-
-        # Init colors (can map more if needed)
-        curses.init_pair(1, curses.COLOR_BLUE, -1)  # keywords
-        curses.init_pair(2, curses.COLOR_WHITE, -1)  # names
-        curses.init_pair(3, curses.COLOR_GREEN, -1)  # strings
-        curses.init_pair(4, curses.COLOR_CYAN, -1)  # comments
-        curses.init_pair(5, curses.COLOR_MAGENTA, -1)  # operators
-        curses.init_pair(6, curses.COLOR_YELLOW, -1)  # numbers
-
-    def format(self, tokensource, outfile):
-        y, x = 0, 0
-        height, width = self.win.getmaxyx()
-        for ttype, value in tokensource:
-            attr = self._get_attr(ttype)
-            for ch in value:
-                if ch == "\n":
-                    y += 1
-                    x = 0
-                else:
-                    if y < height and x < width:
-                        self.win.addstr(y, x, ch, attr)
-                    x += 1
-
-    def _get_attr(self, ttype):
-        # Walk up token hierarchy until a match is found
-        while ttype not in self.style_map and ttype.parent is not None:
-            ttype = ttype.parent
-        return self.style_map.get(ttype, curses.color_pair(0))
+class WindowMode(StrEnum):
+    NORMAL = auto()
+    INSERT = auto()
+    VISUAL = auto()
 
 
 @dataclass()
@@ -71,6 +37,41 @@ class Window:
     cursor_y: int
     offset_x: int
     offset_y: int
+    mode: WindowMode
+
+    def __init__(self, term: Terminal, buffer: Buffer | None) -> None:
+        self.term = term
+        self.buffer = buffer
+        self.cursor_x = 0
+        self.cursor_y = 0
+        self.offset_x = 0
+        self.offset_y = 0
+        self.mode = WindowMode.NORMAL
+
+    def draw_status_line(self):
+        height = self.term.height - 2
+        width = self.term.width
+        left_side = {"mode": {"value": self.mode.upper(), "style": self.term.black_on_dodgerblue2}}
+        right_side = {"mode": {"value": f"{self.cursor_x}:{self.cursor_y}", "style": self.term.black_on_dodgerblue2}}
+
+        left_side_message = []
+        for v in left_side.values():
+            left_side_message.append(v["style"](f" {v['value']} "))
+
+        right_side_message = []
+        for v in right_side.values():
+            right_side_message.append(v["style"](f" {v['value']} "))
+
+        left_status_message = LEFT_STATUSLINE_SEPERATOR.join(left_side_message)
+        right_status_message = RIGHT_STATUSLINE_SEPERATOR.join(right_side_message)
+
+        stdout.write(self.term.move_xy(0, height))
+        status_line = left_status_message + self.term.rjust(
+            right_status_message, width - len(self.term.strip_seqs(left_status_message))
+        )
+        stdout.write(status_line)
+        stdout.write(self.term.move_xy(self.cursor_x, self.cursor_y))
+        stdout.flush()
 
     def display_data(self):
         assert self.buffer is not None, WindowNoAttachedBufferException
@@ -79,50 +80,47 @@ class Window:
         lexer = get_lexer_for_filename(self.buffer.file_path)
         formatter = Terminal256Formatter()
         formatted_data = highlight(data, lexer, formatter)
-        height, width = self.term.height, self.term.width
-        x, y = 0, 0
-        buf = []
 
-        for ch in formatted_data:
-            if ch == "\n":
-                sys.stdout.write("".join(buf))
-                if y < height - 1:
-                    sys.stdout.write("\r\n")
-                sys.stdout.flush()
-                buf.clear()
-                y += 1
-                x = 0
-            elif ch == "\t":
-                buf.append(" " * 4)
-                x += 4
-            else:
-                if y < height:
-                    buf.append(ch)
-                    x += 1
-            if y >= height:
-                break
+        height, width = self.term.height - 2, self.term.width
+        line_col_width = LINE_NUMBER_WIDTH + SIGN_COLUMN_WIDTH
 
-        # flush any remaining text
-        if buf:
-            sys.stdout.write("".join(buf))
-            sys.stdout.flush()
+        # Split highlighted data into real lines
+        lines = formatted_data.split("\n")
 
-        self.cursor_x = x
-        self.cursor_y = y
+        # Apply vertical scrolling (offset_y)
+        visible_lines = lines[self.offset_y : self.offset_y + height]
 
-    def display_welcome_screen(self) -> None:
-        h = self.term.height
-        w = self.term.width
+        for screen_y, line in enumerate(visible_lines):
+            # Real file line number
+            file_line_no = self.offset_y + screen_y + 1
+            # if RELATIVE_LINE_NUMBER:
+            #     file_line_no  = abs(file_line_no - height)
+            #     file_line_no = file_line_no if file_line_no != 0 else self.offset_y + screen_y + 1
 
-        middle = (h // 2) - 4
+            # Apply horizontal scrolling (offset_x)
+            visible_text = line
 
-        whispaces = (w // 2) - (len(WELCOME_MESSAGE) // 2)
+            # Move cursor and print line number + gutter
+            stdout.write(self.term.move_xy(0, screen_y))
+            stdout.write(" " + str(file_line_no).rjust(line_col_width))
+            stdout.write(" " * SIGN_COLUMN_WIDTH)
 
-        for line in range(h):
-            stdout.write("~")
-            if line == middle:
-                stdout.write(" " * whispaces + WELCOME_MESSAGE)
-            stdout.write("\r\n")
+            # Print the actual code
+            stdout.write(visible_text)
 
-        stdout.write(self.term.move_xy(0, 0))
+        # Clear any extra lines if buffer is shorter than screen height
+        for clear_y in range(len(visible_lines), height):
+            stdout.write(self.term.move_xy(0, clear_y))
+            stdout.write("~".ljust(width))
+
         stdout.flush()
+
+        # Update logical cursor position
+        self.cursor_y = min(self.cursor_y, len(visible_lines) - 1)
+        self.cursor_x = min(self.cursor_x, width - 1)
+
+        # Physically move the terminal cursor to match cursor_x/cursor_y
+        stdout.write(self.term.move_xy(self.cursor_x + line_col_width + 2, self.cursor_y))
+        stdout.flush()
+
+        self.draw_status_line()
