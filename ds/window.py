@@ -52,7 +52,7 @@ class Window:
         height = self.term.height - 2
         width = self.term.width
         left_side = {"mode": {"value": self.mode.upper(), "style": self.term.black_on_dodgerblue2}}
-        right_side = {"mode": {"value": f"{self.cursor_x}:{self.cursor_y}", "style": self.term.black_on_dodgerblue2}}
+        right_side = {"mode": {"value": f"{self.cursor_x+1}:{self.cursor_y+1}", "style": self.term.black_on_dodgerblue2}}
 
         left_side_message = []
         for v in left_side.values():
@@ -93,11 +93,6 @@ class Window:
         for screen_y, line in enumerate(visible_lines):
             # Real file line number
             file_line_no = self.offset_y + screen_y + 1
-            # if RELATIVE_LINE_NUMBER:
-            #     file_line_no  = abs(file_line_no - height)
-            #     file_line_no = file_line_no if file_line_no != 0 else self.offset_y + screen_y + 1
-
-            # Apply horizontal scrolling (offset_x)
             visible_text = line
 
             # Move cursor and print line number + gutter
@@ -119,8 +114,8 @@ class Window:
         self.cursor_y = min(self.cursor_y, len(visible_lines) - 1)
         self.cursor_x = min(self.cursor_x, width - 1)
 
+        self.draw_status_line()
+
         # Physically move the terminal cursor to match cursor_x/cursor_y
         stdout.write(self.term.move_xy(self.cursor_x + line_col_width + 2, self.cursor_y))
         stdout.flush()
-
-        self.draw_status_line()
