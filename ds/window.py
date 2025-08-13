@@ -91,8 +91,8 @@ class Window:
         data = self.buffer.content
 
         screen_start_line = self.buffer.new_line_positions[self.offset_y]
-        screen_end_line = self.buffer.new_line_positions[self.offset_y + height-1]
-        visible_data = data[screen_start_line: screen_end_line]
+        screen_end_line = self.buffer.new_line_positions[self.offset_y + height - 1]
+        visible_data = data[screen_start_line:screen_end_line]
 
         formatted_data = highlight(visible_data, lexer, formatter)
 
@@ -102,8 +102,11 @@ class Window:
 
         for screen_y, line in enumerate(visible_lines):
             # Real file line number
-            file_line_no = self.offset_y + screen_y
+            file_line_no = self.offset_y + screen_y + 1
             visible_text = line
+            if file_line_no == self.cursor_y + 1:
+                current_line = self.term.strip_seqs(visible_text)
+                visible_text = self.term.white_on_gray30(self.term.ljust(current_line))
 
             new_line = f"{self.term.move_xy(0, screen_y)}{str(file_line_no).rjust(line_col_width)} {' ' * SIGN_COLUMN_WIDTH}{visible_text}"
 
@@ -114,7 +117,6 @@ class Window:
         for clear_y in range(len(visible_lines), height):
             new_line = f"{self.term.move_xy(0, clear_y)}{'~'.rjust(width)}"
             self.screen_buffer.append(new_line)
-
 
         self.clear_screen()
         stdout.write("\r\n".join(self.screen_buffer))
@@ -167,4 +169,3 @@ class Window:
             case self.term.KEY_RIGHT:
                 if self.cursor_x < width:
                     self.cursor_x += 1
-
