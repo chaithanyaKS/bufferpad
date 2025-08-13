@@ -65,12 +65,12 @@ class CursesFormatter(Formatter):
 
 @dataclass()
 class Window:
+    term: Terminal
     buffer: Buffer | None
     cursor_x: int
     cursor_y: int
     offset_x: int
     offset_y: int
-    term: Terminal
 
     def display_data(self):
         assert self.buffer is not None, WindowNoAttachedBufferException
@@ -83,10 +83,10 @@ class Window:
         x, y = 0, 0
         buf = []
 
-        for ch in data[:1518]:
+        for ch in formatted_data:
             if ch == "\n":
-                sys.stdout.write(''.join(buf))
-                if y < height-1:
+                sys.stdout.write("".join(buf))
+                if y < height - 1:
                     sys.stdout.write("\r\n")
                 sys.stdout.flush()
                 buf.clear()
@@ -104,9 +104,11 @@ class Window:
 
         # flush any remaining text
         if buf:
-            sys.stdout.write(''.join(buf))
+            sys.stdout.write("".join(buf))
             sys.stdout.flush()
 
+        self.cursor_x = x
+        self.cursor_y = y
 
     def display_welcome_screen(self) -> None:
         h = self.term.height
@@ -114,12 +116,12 @@ class Window:
 
         middle = (h // 2) - 4
 
-        whispaces = (w//2) - (len(WELCOME_MESSAGE) // 2)
+        whispaces = (w // 2) - (len(WELCOME_MESSAGE) // 2)
 
         for line in range(h):
             stdout.write("~")
             if line == middle:
-                stdout.write(' ' * whispaces + WELCOME_MESSAGE)
+                stdout.write(" " * whispaces + WELCOME_MESSAGE)
             stdout.write("\r\n")
 
         stdout.write(self.term.move_xy(0, 0))

@@ -14,7 +14,7 @@ class Editor:
     def __init__(self) -> None:
         self.term = Terminal()
         self.buffers = {}
-        self.active_window = Window(None, 0, 0, 0, 0, self.term)
+        self.active_window = Window(self.term, None, 0, 0, 0, 0)
 
     def clear_screen(self) -> None:
         stdout.write(self.term.home + self.term.white_on_black + self.term.clear)
