@@ -1,35 +1,50 @@
-import curses
+from sys import stdout
 from ds.window import Window
 from ds.buffer import Buffer
-from settings import WELCOME_MESSAGE
+from settings import MAXIMUM_BUFFERS
+import random
+from blessed import Terminal
 
 
 class Editor:
-    screen: curses.window
+    term: Terminal
     active_window: Window
-    buffers: list[Buffer]
+    buffers: dict[int, Buffer]
 
-    def __init__(self, init_scr: curses.window) -> None:
-        curses.noecho()
-        curses.cbreak()
-        curses.curs_set(1)
-        self.screen = init_scr
-        self.buffers = []
-        self.active_window = Window(init_scr.derwin(0,0), None, 0, 0, 0, 0)
+    def __init__(self) -> None:
+        self.term = Terminal()
+        self.buffers = {}
+        self.active_window = Window(None, 0, 0, 0, 0, self.term)
 
-    def display_welcome_scren(self) -> None:
-        w, h =  curses.COLS - 1, curses.LINES - 1
+    def clear_screen(self) -> None:
+        stdout.write(self.term.home + self.term.white_on_black + self.term.clear)
+        stdout.flush()
 
-        middle = (h // 2) - 4
-        whitespaces = (w // 2 ) - (len(WELCOME_MESSAGE) // 2)
+    def start(self) -> None:
+        with self.term.fullscreen(), self.term.raw():
+            self.clear_screen()
+            # if self.active_window.buffer is None:
+            #     self.active_window.display_welcome_screen()
+            # else:
+            self.active_window.display_data()
+            while True:
+                val = self.term.inkey()
+                if val == "q":
+                    break
 
-        for line in range(h):
-            self.active_window.win.addstr(line, 0, "~")
-            if line == middle:
-                self.active_window.win.addstr(line, whitespaces, WELCOME_MESSAGE)
-        
 
-        self.active_window.win.move(0,0)
-        self.active_window.win.refresh()
-        self.active_window.win.getch()
+    def __generate_buffer_ids(self) -> int:
+        available_ids = set(range(1, MAXIMUM_BUFFERS + 1)) - set(self.buffers.keys())
+        return random.choice(tuple(available_ids))
+
+    def __add_buffer(self, buff: Buffer) -> None:
+        buff_id = self.__generate_buffer_ids()
+        self.buffers[buff_id] = buff
+
+
+    def read_data_from_file_path(self, file_path: str) -> None:
+        buff = Buffer.read_from_file(file_path)
+        self.__add_buffer(buff)
+        self.active_window.buffer = buff
+        self.active_window.display_data()
 

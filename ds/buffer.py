@@ -16,16 +16,19 @@ class BufferEmptyContentException(Exception):
 @dataclass()
 class Buffer:
     "This represents the contents of the physical file"
-    id: int
-    content: GapBuffer
+    _content: GapBuffer
     file_path: str
     is_read_only: bool
     is_updated: bool
+    nlines: int
 
-    def __init__(self) -> None:
-        self.id = 0
-        self.content = GapBuffer()
-        self.file_path = ""
+    @property
+    def content(self):
+        return self._content.stringify()
+
+    def __init__(self, file_path: str = "") -> None:
+        self._content = GapBuffer()
+        self.file_path = file_path
         self.is_read_only = False
         self.is_updated = False
 
@@ -35,16 +38,18 @@ class Buffer:
         assert not self.is_read_only, BufferReadOnlyException
 
         with open(self.file_path, "w") as fp:
-            fp.write(self.content.stringify())
+            fp.write(self._content.stringify())
 
-    def read_from_file(self, file_path:str) -> None:
+    @classmethod
+    def read_from_file(cls, file_path:str) -> "Buffer":
         assert file_path != "",  MissingFilePathException
-
-        self.file_path = file_path
-        with open(self.file_path, "r") as fp:
+        buff = cls(file_path)
+        with open(buff.file_path, "r") as fp:
             data = fp.read()
 
-        self.content.add(data)
+        buff._content.add(data)
+        buff.nlines = data.count('\n')
+        return buff
 
 
 

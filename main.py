@@ -1,15 +1,23 @@
-import curses
-from curses import wrapper
+import argparse
 
 from ds.editor import Editor
 
-def main(stdscr: curses.window):
-    editor = Editor(stdscr)
 
-    editor.display_welcome_scren()
+def parse_arguments() -> str:
+    parser = argparse.ArgumentParser(
+        prog="bufferpad", description="Experimaetal text editor"
+    )
+    parser.add_argument("file_path", nargs="?", default="")
+    args = parser.parse_args()
+    return args.file_path
 
-    curses.endwin()
+
+def main():
+    file_path = parse_arguments()
+    editor = Editor()
+    editor.read_data_from_file_path(file_path)
+    editor.start()
 
 
-if __name__ == '__main__':
-    wrapper(main)
+if __name__ == "__main__":
+    main()
