@@ -84,7 +84,7 @@ class Window:
     def draw(self):
         assert self.buffer is not None, WindowNoAttachedBufferException
         height, width = self.term.height - 2, self.term.width
-        line_col_width = LINE_NUMBER_WIDTH + SIGN_COLUMN_WIDTH
+        line_col_width = LINE_NUMBER_WIDTH + SIGN_COLUMN_WIDTH + len(str(self.buffer.nlines))
         lexer = get_lexer_for_filename(self.buffer.file_path)
         formatter = Terminal256Formatter()
 
@@ -102,7 +102,7 @@ class Window:
 
         for screen_y, line in enumerate(visible_lines):
             # Real file line number
-            file_line_no = self.offset_y + screen_y + 1
+            file_line_no = self.offset_y + screen_y
             visible_text = line
 
             new_line = f"{self.term.move_xy(0, screen_y)}{str(file_line_no).rjust(line_col_width)} {' ' * SIGN_COLUMN_WIDTH}{visible_text}"
