@@ -33,6 +33,9 @@ class Editor:
                     break
                 self.active_window.handle_event(val)
 
+                self.active_window.refresh()
+
+
 
     def __generate_buffer_ids(self) -> int:
         available_ids = set(range(1, MAXIMUM_BUFFERS + 1)) - set(self.buffers.keys())

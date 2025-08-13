@@ -48,6 +48,7 @@ class Window:
         self.offset_x = 0
         self.offset_y = 0
         self.mode = WindowMode.NORMAL
+        self.screen_buffer = []
 
     def set_cursor(self, x: int, y: int):
         stdout.write(self.term.move_yx(y, x) + self.term.reverse(" "))
@@ -82,38 +83,41 @@ class Window:
 
     def draw(self):
         assert self.buffer is not None, WindowNoAttachedBufferException
-        data = self.buffer.content
-        lexer = get_lexer_for_filename(self.buffer.file_path)
-        formatter = Terminal256Formatter()
-        formatted_data = highlight(data, lexer, formatter)
-
         height, width = self.term.height - 2, self.term.width
         line_col_width = LINE_NUMBER_WIDTH + SIGN_COLUMN_WIDTH
+        lexer = get_lexer_for_filename(self.buffer.file_path)
+        formatter = Terminal256Formatter()
+
+        data = self.buffer.content
+
+        screen_start_line = self.buffer.new_line_positions[self.offset_y]
+        screen_end_line = self.buffer.new_line_positions[self.offset_y + height-1]
+        visible_data = data[screen_start_line: screen_end_line]
+
+        formatted_data = highlight(visible_data, lexer, formatter)
 
         # Split highlighted data into real lines
-        lines = formatted_data.split("\n")
-
-        # Apply vertical scrolling (offset_y)
-        visible_lines = lines[self.offset_y : self.offset_y + height]
+        visible_lines = formatted_data.split("\n")
+        self.screen_buffer = []
 
         for screen_y, line in enumerate(visible_lines):
             # Real file line number
             file_line_no = self.offset_y + screen_y + 1
             visible_text = line
 
-            # Move cursor and print line number + gutter
-            stdout.write(self.term.move_xy(0, screen_y))
-            stdout.write(" " + str(file_line_no).rjust(line_col_width))
-            stdout.write(" " * SIGN_COLUMN_WIDTH)
+            new_line = f"{self.term.move_xy(0, screen_y)}{str(file_line_no).rjust(line_col_width)} {' ' * SIGN_COLUMN_WIDTH}{visible_text}"
 
-            # Print the actual code
-            stdout.write(visible_text)
+            # Move cursor and print line number + gutter
+            self.screen_buffer.append(new_line)
 
         # Clear any extra lines if buffer is shorter than screen height
         for clear_y in range(len(visible_lines), height):
-            stdout.write(self.term.move_xy(0, clear_y))
-            stdout.write("~".ljust(width))
+            new_line = f"{self.term.move_xy(0, clear_y)}{'~'.rjust(width)}"
+            self.screen_buffer.append(new_line)
 
+
+        self.clear_screen()
+        stdout.write("\r\n".join(self.screen_buffer))
         self.draw_status_line()
         stdout.flush()
         self.set_cursor(self.cursor_x + line_col_width + 2 - self.offset_x, self.cursor_y - self.offset_y)
@@ -132,43 +136,35 @@ class Window:
         elif self.cursor_x >= self.cursor_x + width:
             self.offset_x = self.cursor_x - width
 
-    # func (e *Editor) Scroll() {
-    # 	w, h := e.Screen.Size()
-    #
-    # 	if e.Cy < e.OffsetY {
-    # 		e.OffsetY = e.Cy
-    # 	} else if e.Cy+3 >= h+e.OffsetY {
-    # 		e.OffsetY = e.Cy - h + 3
-    # 	}
-    #
-    # 	if e.Cx < e.OffsetX {
-    # 		e.OffsetX = e.Cx
-    # 	} else if e.Cx >= e.Cx+w {
-    # 		e.OffsetX = e.Cx - w
-    # 	}
-    #
-    # }
-
     def clear_screen(self) -> None:
         stdout.write(self.term.home + self.term.white_on_black + self.term.clear)
         stdout.flush()
 
+    def refresh(self):
+        self.scroll()
+        self.draw()
+
     def handle_event(self, key: Keystroke):
         height = self.term.height
         width = self.term.width
+        line_col_width = LINE_NUMBER_WIDTH + SIGN_COLUMN_WIDTH
 
         match key.code:
             case self.term.KEY_UP:
                 if self.cursor_y != 0:
                     self.cursor_y -= 1
             case self.term.KEY_DOWN:
-                if self.cursor_y <= self.buffer.nlines:
+                if self.cursor_y <= self.buffer.nlines - 1:
                     self.cursor_y += 1
             case self.term.KEY_PGUP:
                 self.cursor_y = 0
             case self.term.KEY_PGDOWN:
-                self.cursor_y = self.buffer.nlines
+                self.cursor_y = self.buffer.nlines - 1
 
-        self.clear_screen()
-        self.scroll()
-        self.draw()
+            case self.term.KEY_LEFT:
+                if self.cursor_x != 0:
+                    self.cursor_x -= 1
+            case self.term.KEY_RIGHT:
+                if self.cursor_x < width:
+                    self.cursor_x += 1
+

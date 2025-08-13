@@ -20,17 +20,22 @@ class Buffer:
     file_path: str
     is_read_only: bool
     is_updated: bool
-    nlines: int
+    new_line_positions:list[int]
 
     @property
-    def content(self):
+    def content(self) -> str:
         return self._content.stringify()
+
+    @property
+    def nlines(self) -> int:
+        return len(self.new_line_positions)
 
     def __init__(self, file_path: str = "") -> None:
         self._content = GapBuffer()
         self.file_path = file_path
         self.is_read_only = False
         self.is_updated = False
+        self.new_line_positions = []
 
     def write_to_disk(self) -> None:
         assert self.file_path != "",  MissingFilePathException
@@ -42,12 +47,11 @@ class Buffer:
 
     @classmethod
     def read_from_file(cls, file_path:str) -> "Buffer":
-        # assert file_path != "",  MissingFilePathException
-        file_path = "./ds/gap_buffer.py"
+        assert file_path != "",  MissingFilePathException
         buff = cls(file_path)
         with open(buff.file_path, "r") as fp:
             data = fp.read()
 
         buff._content.add(data)
-        buff.nlines = data.count('\n')
+        buff.new_line_positions = [i for i, ch in enumerate(data) if ch == "\n"]
         return buff
