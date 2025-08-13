@@ -42,7 +42,8 @@ class Buffer:
 
     @classmethod
     def read_from_file(cls, file_path:str) -> "Buffer":
-        assert file_path != "",  MissingFilePathException
+        # assert file_path != "",  MissingFilePathException
+        file_path = "./ds/gap_buffer.py"
         buff = cls(file_path)
         with open(buff.file_path, "r") as fp:
             data = fp.read()
@@ -50,6 +51,3 @@ class Buffer:
         buff._content.add(data)
         buff.nlines = data.count('\n')
         return buff
-
-
-

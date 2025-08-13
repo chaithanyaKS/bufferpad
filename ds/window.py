@@ -1,8 +1,9 @@
+from dataclasses import dataclass
 from enum import StrEnum, auto
 from sys import stdout
-from dataclasses import dataclass
 
 from blessed import Terminal
+from blessed.keyboard import Keystroke
 from pygments import highlight
 from pygments.formatters import Terminal256Formatter
 from pygments.lexers import get_lexer_for_filename
@@ -32,27 +33,34 @@ class WindowMode(StrEnum):
 @dataclass()
 class Window:
     term: Terminal
-    buffer: Buffer | None
+    buffer: Buffer
     cursor_x: int
     cursor_y: int
     offset_x: int
     offset_y: int
     mode: WindowMode
 
-    def __init__(self, term: Terminal, buffer: Buffer | None) -> None:
+    def __init__(self, term: Terminal) -> None:
         self.term = term
-        self.buffer = buffer
+        self.buffer = Buffer()
         self.cursor_x = 0
         self.cursor_y = 0
         self.offset_x = 0
         self.offset_y = 0
         self.mode = WindowMode.NORMAL
 
+    def set_cursor(self, x: int, y: int):
+        stdout.write(self.term.move_yx(y, x) + self.term.reverse(" "))
+        stdout.flush()
+
     def draw_status_line(self):
         height = self.term.height - 2
         width = self.term.width
         left_side = {"mode": {"value": self.mode.upper(), "style": self.term.black_on_dodgerblue2}}
-        right_side = {"mode": {"value": f"{self.cursor_x+1}:{self.cursor_y+1}", "style": self.term.black_on_dodgerblue2}}
+        right_side = {
+            "cols_row": {"value": f"{self.cursor_y + 1}:{self.cursor_x + 1}", "style": self.term.black_on_dodgerblue2},
+            "offset_cols_row": {"value": f"{self.offset_y}:{self.offset_x}", "style": self.term.black_on_dodgerblue2},
+        }
 
         left_side_message = []
         for v in left_side.values():
@@ -67,16 +75,14 @@ class Window:
 
         stdout.write(self.term.move_xy(0, height))
         status_line = left_status_message + self.term.rjust(
-            right_status_message, width - len(self.term.strip_seqs(left_status_message))
+            self.term.black_on_dodgerblue2(right_status_message), width - len(self.term.strip_seqs(left_status_message))
         )
         stdout.write(status_line)
-        stdout.write(self.term.move_xy(self.cursor_x, self.cursor_y))
         stdout.flush()
 
-    def display_data(self):
+    def draw(self):
         assert self.buffer is not None, WindowNoAttachedBufferException
         data = self.buffer.content
-
         lexer = get_lexer_for_filename(self.buffer.file_path)
         formatter = Terminal256Formatter()
         formatted_data = highlight(data, lexer, formatter)
@@ -108,14 +114,61 @@ class Window:
             stdout.write(self.term.move_xy(0, clear_y))
             stdout.write("~".ljust(width))
 
-        stdout.flush()
-
-        # Update logical cursor position
-        self.cursor_y = min(self.cursor_y, len(visible_lines) - 1)
-        self.cursor_x = min(self.cursor_x, width - 1)
-
         self.draw_status_line()
-
-        # Physically move the terminal cursor to match cursor_x/cursor_y
-        stdout.write(self.term.move_xy(self.cursor_x + line_col_width + 2, self.cursor_y))
         stdout.flush()
+        self.set_cursor(self.cursor_x + line_col_width + 2 - self.offset_x, self.cursor_y - self.offset_y)
+
+    def scroll(self):
+        height = self.term.height - 3
+        width = self.term.width
+
+        if self.cursor_y < self.offset_y:
+            self.offset_y = self.cursor_y
+        elif self.cursor_y >= height + self.offset_y:
+            self.offset_y = self.cursor_y - height
+
+        if self.cursor_x < self.offset_x:
+            self.offset_x = self.cursor_x
+        elif self.cursor_x >= self.cursor_x + width:
+            self.offset_x = self.cursor_x - width
+
+    # func (e *Editor) Scroll() {
+    # 	w, h := e.Screen.Size()
+    #
+    # 	if e.Cy < e.OffsetY {
+    # 		e.OffsetY = e.Cy
+    # 	} else if e.Cy+3 >= h+e.OffsetY {
+    # 		e.OffsetY = e.Cy - h + 3
+    # 	}
+    #
+    # 	if e.Cx < e.OffsetX {
+    # 		e.OffsetX = e.Cx
+    # 	} else if e.Cx >= e.Cx+w {
+    # 		e.OffsetX = e.Cx - w
+    # 	}
+    #
+    # }
+
+    def clear_screen(self) -> None:
+        stdout.write(self.term.home + self.term.white_on_black + self.term.clear)
+        stdout.flush()
+
+    def handle_event(self, key: Keystroke):
+        height = self.term.height
+        width = self.term.width
+
+        match key.code:
+            case self.term.KEY_UP:
+                if self.cursor_y != 0:
+                    self.cursor_y -= 1
+            case self.term.KEY_DOWN:
+                if self.cursor_y <= self.buffer.nlines:
+                    self.cursor_y += 1
+            case self.term.KEY_PGUP:
+                self.cursor_y = 0
+            case self.term.KEY_PGDOWN:
+                self.cursor_y = self.buffer.nlines
+
+        self.clear_screen()
+        self.scroll()
+        self.draw()

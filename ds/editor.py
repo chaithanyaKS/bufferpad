@@ -14,23 +14,24 @@ class Editor:
     def __init__(self) -> None:
         self.term = Terminal()
         self.buffers = {}
-        self.active_window = Window(self.term, None)
+        self.active_window = Window(self.term)
 
     def clear_screen(self) -> None:
         stdout.write(self.term.home + self.term.white_on_black + self.term.clear)
         stdout.flush()
 
     def start(self) -> None:
-        with self.term.fullscreen(), self.term.raw():
+        with self.term.fullscreen(), self.term.raw(), self.term.hidden_cursor():
             self.clear_screen()
             # if self.active_window.buffer is None:
             #     self.active_window.display_welcome_screen()
             # else:
-            self.active_window.display_data()
+            self.active_window.draw()
             while True:
                 val = self.term.inkey()
                 if val == "q":
                     break
+                self.active_window.handle_event(val)
 
 
     def __generate_buffer_ids(self) -> int:
@@ -46,5 +47,5 @@ class Editor:
         buff = Buffer.read_from_file(file_path)
         self.__add_buffer(buff)
         self.active_window.buffer = buff
-        self.active_window.display_data()
+        self.active_window.draw()
 
