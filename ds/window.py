@@ -5,8 +5,10 @@ from sys import stdout
 from blessed import Terminal
 from blessed.keyboard import Keystroke
 from pygments import highlight
+import pygments
 from pygments.formatters import Terminal256Formatter
 from pygments.lexers import get_lexer_for_filename
+from pygments.lexers.special import TextLexer
 
 from ds.buffer import Buffer
 from settings import (
@@ -49,6 +51,11 @@ class Window:
         self.offset_y = 0
         self.mode = WindowMode.NORMAL
         self.screen_buffer = []
+        self.formatter = Terminal256Formatter()
+        try:
+            self.lexer = get_lexer_for_filename(self.buffer.file_path)
+        except Exception:
+            self.lexer = TextLexer()
 
     def set_cursor(self, x: int, y: int):
         stdout.write(self.term.move_yx(y, x) + self.term.reverse(" "))
@@ -85,11 +92,9 @@ class Window:
         assert self.buffer is not None, WindowNoAttachedBufferException
         height, width = self.term.height - 2, self.term.width
         line_col_width = LINE_NUMBER_WIDTH + SIGN_COLUMN_WIDTH + len(str(self.buffer.nlines))
-        lexer = get_lexer_for_filename(self.buffer.file_path)
-        formatter = Terminal256Formatter()
 
         visible_data = self.buffer.get_nlines(height-1, self.offset_y)
-        formatted_data = highlight(visible_data, lexer, formatter)
+        formatted_data = highlight(visible_data, self.lexer, self.formatter)
 
         visible_lines = formatted_data.split("\n")
         self.screen_buffer = []

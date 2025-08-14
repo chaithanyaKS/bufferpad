@@ -1,10 +1,11 @@
+from io import BytesIO
 class GapBuffer:
-    buffer: list[str]
+    buffer: bytearray
     gap_start: int
     gap_end: int
 
-    def __init__(self, initial_size=16) -> None:
-        self.buffer = [""] * initial_size
+    def __init__(self, initial_size=1024) -> None:
+        self.buffer = bytearray(initial_size)
         self.gap_start = 0
         self.gap_end = initial_size - 1
 
@@ -28,7 +29,7 @@ class GapBuffer:
 
     def grow(self, new_capacity: int) -> None:
         # Create a new buffer with growth_factor * length of old buffer
-        new_buffer = [""] * new_capacity * 2
+        new_buffer = bytearray(new_capacity * 2)
 
         # Copy the data before the gap to new buffer
         new_buffer[0 : self.gap_start] = self.buffer[0 : self.gap_start]
@@ -45,9 +46,8 @@ class GapBuffer:
         if ch_len >= self.get_gap_length():
             self.grow(max(self.capacity * 2, ch_len))
 
-        for s in ch:
-            self.buffer[self.gap_start] = s
-            self.gap_start += 1
+        self.buffer[self.gap_start: ch_len] = ch.encode()
+        self.gap_start += ch_len
 
     def delete(self) -> None:
         self.gap_start = max(self.gap_start - 1, 0)
@@ -71,4 +71,7 @@ class GapBuffer:
         self.gap_end += dist
 
     def stringify(self) -> str:
-        return "".join(self.buffer[: self.gap_start] + self.buffer[self.gap_end + 1 :])
+        buf = BytesIO()
+        buf.write(self.buffer[:self.gap_start] + self.buffer[self.gap_end+1:])
+        return buf.getvalue().decode()
+
