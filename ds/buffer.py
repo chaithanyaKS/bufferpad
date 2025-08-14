@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from sys import stdout
 from ds.gap_buffer import GapBuffer
 
 class MissingFilePathException(Exception):
@@ -36,6 +37,11 @@ class Buffer:
         self.is_read_only = False
         self.is_updated = False
         self.new_line_positions = []
+
+    def get_nlines(self, no_of_lines: int = 1, offset:int = 0) -> str:
+        start_index = offset and self.new_line_positions[offset-1]
+        end_index = self.new_line_positions[offset+no_of_lines]
+        return self.content[start_index:end_index]
 
     def write_to_disk(self) -> None:
         assert self.file_path != "",  MissingFilePathException

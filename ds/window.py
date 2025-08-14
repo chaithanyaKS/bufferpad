@@ -88,15 +88,9 @@ class Window:
         lexer = get_lexer_for_filename(self.buffer.file_path)
         formatter = Terminal256Formatter()
 
-        data = self.buffer.content
-
-        screen_start_line = self.buffer.new_line_positions[self.offset_y]
-        screen_end_line = self.buffer.new_line_positions[self.offset_y + height - 1]
-        visible_data = data[screen_start_line:screen_end_line]
-
+        visible_data = self.buffer.get_nlines(height-1, self.offset_y)
         formatted_data = highlight(visible_data, lexer, formatter)
 
-        # Split highlighted data into real lines
         visible_lines = formatted_data.split("\n")
         self.screen_buffer = []
 
